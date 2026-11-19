@@ -1,0 +1,85 @@
+import { app } from "../../../scripts/app.js";
+
+// Save-to-Prompt-Library: picking an entry in the `entry` dropdown fills the
+// category/name/positive/negative widgets with the saved text, so editing
+// starts from what is already there instead of losing it.
+//
+// The frontend commits a combo choice through BaseWidget.setValue(), which
+// calls node.onWidgetChanged() after setting the new value - that is the hook
+// used here. After the node saves, its dropdown is refreshed from the server
+// through the api's "executed" event, so a new entry shows up without an R
+// reload.
+
+const NEW = "(new entry)";
+
+async function entries(api) {
+    const res = await api.fetchApi("/prompt_library/entries");
+    return (await res.json()).entries || [];
+}
+
+function keyOf(entry) {
+    return `${entry.category} / ${entry.name}`;
+}
+
+function fillFields(node, key, api) {
+    const split = key.indexOf(" / ");
+    if (split < 0) return;
+    const category = key.slice(0, split);
+    const name = key.slice(split + 3);
+    entries(api).then((list) => {
+        const hit = list.find((e) => e.category === category && e.name === name);
+        if (!hit) return;
+        for (const field of ["category", "name", "positive", "negative"]) {
+            const widget = node.widgets.find((w) => w.name === field);
+            if (widget) widget.value = hit[field] ?? "";
+        }
+    });
+}
+
+function refreshOptions(node, api) {
+    entries(api).then((list) => {
+        const combo = node.widgets?.find((w) => w.name === "entry");
+        if (!combo?.options) return;
+        combo.options.values = [NEW, ...list.map(keyOf)];
+        if (!combo.options.values.includes(combo.value)) {
+            combo.value = NEW;
+        }
+        node.graph?.canvas?.setDirty(true);
+    });
+}
+
+app.registerExtension({
+    name: "comfyui-prompt-library",
+    async beforeRegisterNodeDef(nodeType, nodeData, app) {
+        if (nodeData?.name !== "PromptLibrarySave") return;
+
+        // The app's own api instance is the one the frontend dispatches on.
+        const api = app.api;
+
+        const onNodeCreated = nodeType.prototype.onNodeCreated;
+        nodeType.prototype.onNodeCreated = function () {
+            const result = onNodeCreated?.apply(this, arguments);
+            const previous = this.onWidgetChanged;
+            this.onWidgetChanged = function (widgetName, value, oldValue, widget) {
+                previous?.apply(this, arguments);
+                const name = widget?.name ?? widgetName;
+                if (name === "entry" && value && value !== NEW) {
+                    fillFields(this, value, api);
+                }
+            };
+            return result;
+        };
+
+        // After the node saves, refresh its entry dropdown so a newly saved
+        // entry shows up without reloading node definitions.
+        api.addEventListener("executed", (event) => {
+            const detail = event?.detail ?? event;
+            const id = detail?.node;
+            const node = id === undefined || id === null
+                ? null
+                : app.graph?.getNodeById?.(Number(id)) ?? app.graph?.nodes?.find((n) => String(n.id) === String(id));
+            if (!node || node.type !== "PromptLibrarySave") return;
+            refreshOptions(node, api);
+        });
+    },
+});
