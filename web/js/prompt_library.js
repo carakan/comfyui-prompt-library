@@ -9,6 +9,10 @@ import { app } from "../../../scripts/app.js";
 // used here. After the node saves, its dropdown is refreshed from the server
 // through the api's "executed" event, so a new entry shows up without an R
 // reload.
+//
+// The pick node's dropdown follows the library's `order` list, which the
+// server applies before it answers; the same refresh applies it here, so a
+// reordered library shows up in both dropdowns without an R reload.
 
 const NEW = "(new entry)";
 
@@ -48,10 +52,27 @@ function refreshOptions(node, api) {
     });
 }
 
+// The pick node's own dropdown, in the library's order.
+function refreshPickOptions(node, api) {
+    entries(api).then((list) => {
+        const combo = node.widgets?.find((w) => w.name === "prompt");
+        if (!combo?.options) return;
+        const values = list.map(keyOf);
+        if (values.length === 0) return;
+        combo.options.values = values;
+        if (!values.includes(combo.value)) {
+            combo.value = values[0];
+        }
+        node.graph?.canvas?.setDirty(true);
+    });
+}
+
 app.registerExtension({
     name: "comfyui-prompt-library",
     async beforeRegisterNodeDef(nodeType, nodeData, app) {
-        if (nodeData?.name !== "PromptLibrarySave") return;
+        const isSave = nodeData?.name === "PromptLibrarySave";
+        const isPick = nodeData?.name === "PromptLibraryPick";
+        if (!isSave && !isPick) return;
 
         // The app's own api instance is the one the frontend dispatches on.
         const api = app.api;
@@ -59,11 +80,14 @@ app.registerExtension({
         const onNodeCreated = nodeType.prototype.onNodeCreated;
         nodeType.prototype.onNodeCreated = function () {
             const result = onNodeCreated?.apply(this, arguments);
+            if (isPick) {
+                refreshPickOptions(this, api);
+            }
             const previous = this.onWidgetChanged;
             this.onWidgetChanged = function (widgetName, value, oldValue, widget) {
                 previous?.apply(this, arguments);
                 const name = widget?.name ?? widgetName;
-                if (name === "entry" && value && value !== NEW) {
+                if (isSave && name === "entry" && value && value !== NEW) {
                     fillFields(this, value, api);
                 }
             };
@@ -78,8 +102,12 @@ app.registerExtension({
             const node = id === undefined || id === null
                 ? null
                 : app.graph?.getNodeById?.(Number(id)) ?? app.graph?.nodes?.find((n) => String(n.id) === String(id));
-            if (!node || node.type !== "PromptLibrarySave") return;
-            refreshOptions(node, api);
+            if (!node) return;
+            if (node.type === "PromptLibrarySave") {
+                refreshOptions(node, api);
+            } else if (node.type === "PromptLibraryPick") {
+                refreshPickOptions(node, api);
+            }
         });
     },
 });

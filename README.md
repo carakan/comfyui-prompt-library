@@ -24,6 +24,26 @@ Storage is one human-editable file:
 `user/default/prompts/library.json` (`{"entries": [{category, name,
 positive, negative}]}`). Delete or reorder entries by editing it.
 
+## Order
+
+The file may carry an `order` list of `"category / name"` keys. Entries named
+there come first, in exactly that order; the rest keep their file order. The
+pick node's dropdown and the save node's dropdown both follow it, so
+reordering the list reorders both dropdowns without an R reload.
+
+```json
+{
+  "entries": [ ... ],
+  "order": ["bodytape / qwen21 portrait", "caporales / qwen21 face turbo"]
+}
+```
+
+## The file may be a symlink
+
+`library.json` can be a symlink into a repo that versions it. The save node
+writes through the link to its target, so the link survives; the target gets
+the new content.
+
 ## Randomization and weights
 
 - `{a|b|c}` groups: with `expand_random` on (default) the node resolves

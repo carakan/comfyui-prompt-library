@@ -24,8 +24,9 @@ _LOCK = threading.RLock()
 
 
 def library_path():
-
     return os.path.join(folder_paths.get_user_directory(), "default", "prompts", "library.json")
+
+
 def load_library():
     path = library_path()
     if not os.path.isfile(path):
@@ -43,21 +44,43 @@ def load_library():
 
 
 def save_library(library):
-    path = library_path()
-    os.makedirs(os.path.dirname(path), exist_ok=True)
-    tmp = f"{path}.tmp"
+    # The library file may be a symlink into a repo that versions it. Writing
+    # to the link and renaming over it would replace the link with a plain
+    # file, so the write goes to the link target and the link survives.
+    target = os.path.realpath(library_path())
+    os.makedirs(os.path.dirname(target), exist_ok=True)
+    tmp = f"{target}.tmp"
     with open(tmp, "w", encoding="utf-8") as handle:
         json.dump(library, handle, indent=2, ensure_ascii=False)
         handle.write("\n")
-    os.replace(tmp, path)
+    os.replace(tmp, target)
 
 
 def entry_key(entry):
     return f"{entry['category']} / {entry['name']}"
 
 
+def ordered_entries(library):
+    """The entries in display order.
+
+    The file may carry an `order` list of "category / name" keys; those
+    entries come first in that exact order, the rest keep their file order.
+    """
+    entries = library.get("entries", [])
+    by_key = {entry_key(entry): entry for entry in entries}
+    ordered = []
+    seen = set()
+    for key in library.get("order") or []:
+        entry = by_key.get(key)
+        if entry is not None and key not in seen:
+            ordered.append(entry)
+            seen.add(key)
+    ordered.extend(entry for entry in entries if entry_key(entry) not in seen)
+    return ordered
+
+
 def library_keys():
-    return [entry_key(entry) for entry in load_library()["entries"]]
+    return [entry_key(entry) for entry in ordered_entries(load_library())]
 
 
 def _split_group(content):
@@ -223,7 +246,8 @@ class PromptLibrarySave(io.ComfyNode):
             raise ValueError("prompt-library: category must not contain '/'")
         key = f"{category} / {name}"
         with _LOCK:
-            entries = load_library()["entries"]
+            library = load_library()
+            entries = library["entries"]
             existing = next((e for e in entries if entry_key(e) == key), None)
             saved = {"category": category, "name": name,
                      "positive": positive, "negative": negative}
@@ -231,7 +255,10 @@ class PromptLibrarySave(io.ComfyNode):
                 entries[entries.index(existing)] = saved
             else:
                 entries.append(saved)
-            save_library({"entries": entries})
+            library["entries"] = entries
+            # The `order` list is the user's own, not the save node's to
+            # rewrite; keep every other key of the file as it was.
+            save_library(library)
         print(f"[prompt-library] saved '{key}'")
         return io.NodeOutput()
 
@@ -242,5 +269,6 @@ from server import PromptServer
 
 @PromptServer.instance.routes.get("/prompt_library/entries")
 async def prompt_library_entries(request):
-    """The whole library, for the save node's prefill."""
-    return web.json_response(load_library())
+    """The whole library, in display order, for the node dropdowns."""
+    library = load_library()
+    return web.json_response({**library, "entries": ordered_entries(library)})
