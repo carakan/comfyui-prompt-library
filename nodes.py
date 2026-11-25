@@ -63,20 +63,11 @@ def entry_key(entry):
 def ordered_entries(library):
     """The entries in display order.
 
-    The file may carry an `order` list of "category / name" keys; those
-    entries come first in that exact order, the rest keep their file order.
+    Grouped by category, then by name, both sorted case-insensitively, so
+    the order follows the entries themselves and never needs maintaining.
     """
-    entries = library.get("entries", [])
-    by_key = {entry_key(entry): entry for entry in entries}
-    ordered = []
-    seen = set()
-    for key in library.get("order") or []:
-        entry = by_key.get(key)
-        if entry is not None and key not in seen:
-            ordered.append(entry)
-            seen.add(key)
-    ordered.extend(entry for entry in entries if entry_key(entry) not in seen)
-    return ordered
+    return sorted(library.get("entries", []),
+                  key=lambda entry: (entry["category"].casefold(), entry["name"].casefold()))
 
 
 def library_keys():
@@ -256,8 +247,6 @@ class PromptLibrarySave(io.ComfyNode):
             else:
                 entries.append(saved)
             library["entries"] = entries
-            # The `order` list is the user's own, not the save node's to
-            # rewrite; keep every other key of the file as it was.
             save_library(library)
         print(f"[prompt-library] saved '{key}'")
         return io.NodeOutput()

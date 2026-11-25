@@ -10,9 +10,9 @@ import { app } from "../../../scripts/app.js";
 // through the api's "executed" event, so a new entry shows up without an R
 // reload.
 //
-// The pick node's dropdown follows the library's `order` list, which the
-// server applies before it answers; the same refresh applies it here, so a
-// reordered library shows up in both dropdowns without an R reload.
+// The pick node's dropdown follows the order the server sends, which is the
+// entries grouped by category and then by name; the same refresh applies it
+// here, so a changed library shows up in both dropdowns without an R reload.
 
 const NEW = "(new entry)";
 
@@ -52,7 +52,7 @@ function refreshOptions(node, api) {
     });
 }
 
-// The pick node's own dropdown, in the library's order.
+// The pick node's own dropdown, in the order the server sends.
 function refreshPickOptions(node, api) {
     entries(api).then((list) => {
         const combo = node.widgets?.find((w) => w.name === "prompt");

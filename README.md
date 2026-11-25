@@ -22,21 +22,30 @@ A small prompt repository with two nodes under **prompt_library**:
 
 Storage is one human-editable file:
 `user/default/prompts/library.json` (`{"entries": [{category, name,
-positive, negative}]}`). Delete or reorder entries by editing it.
+positive, negative}]}`). Delete or edit entries by editing it.
 
 ## Order
 
-The file may carry an `order` list of `"category / name"` keys. Entries named
-there come first, in exactly that order; the rest keep their file order. The
-pick node's dropdown and the save node's dropdown both follow it, so
-reordering the list reorders both dropdowns without an R reload.
+The entries are grouped by `category` and then by `name`, both sorted
+case-insensitively. The order comes from the entries themselves, so adding,
+renaming or deleting one needs no other edit. The pick node's dropdown and
+the save node's dropdown both follow it, so a changed library shows up in
+both without an R reload.
 
-```json
-{
-  "entries": [ ... ],
-  "order": ["bodytape / qwen21 portrait", "caporales / qwen21 face turbo"]
-}
+## Prompt sections
+
+Each entry's `positive` is written in labelled sections, one per paragraph:
+
 ```
+Subject: framing, pose, costume, hair, body
+Face: makeup, eyes, jewellery, skin
+Background: the scene, the light, the photography
+Face identity: the reference-image instruction (only where there is one)
+```
+
+The labels are plain text in the prompt, so they read as one flowing
+description to the sampler. Keep the section order; the pick node passes
+the text through as it is.
 
 ## The file may be a symlink
 
