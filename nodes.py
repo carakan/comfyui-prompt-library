@@ -15,6 +15,7 @@ passes through untouched.
 import json
 import os
 import random
+import re
 import threading
 
 import folder_paths
@@ -70,8 +71,59 @@ def ordered_entries(library):
                   key=lambda entry: (entry["category"].casefold(), entry["name"].casefold()))
 
 
-def library_keys():
-    return [entry_key(entry) for entry in ordered_entries(load_library())]
+PARTIAL_CATEGORY = "PartialPrompt"
+PARTIAL_NONE = "(none)"
+PARTIAL_SLOTS = tuple(f"partial_{index}" for index in range(1, 9))
+
+
+def library_keys(include_partials=False):
+    entries = ordered_entries(load_library())
+    if not include_partials:
+        entries = [entry for entry in entries
+                   if entry.get("category") != PARTIAL_CATEGORY]
+    return [entry_key(entry) for entry in entries]
+
+
+def partial_entries():
+    return [entry for entry in ordered_entries(load_library())
+            if entry.get("category") == PARTIAL_CATEGORY]
+
+
+def partial_keys():
+    return [entry_key(entry) for entry in partial_entries()]
+
+
+def combine_partials(selected):
+    """Join the chosen PartialPrompt entries into one positive/negative pair.
+
+    Positives keep the selected slot order and are separated by a blank line,
+    matching the section layout of the library prompts. Negatives are merged
+    into one comma-separated list with case-insensitive duplicates removed.
+    """
+    by_key = {entry_key(entry): entry for entry in partial_entries()}
+    positives, negatives = [], []
+    seen_keys, seen_negatives = set(), set()
+    for key in selected:
+        if not key or key == PARTIAL_NONE or key in seen_keys:
+            continue
+        seen_keys.add(key)
+        entry = by_key.get(key)
+        if entry is None:
+            available = ", ".join(by_key) or "none"
+            raise RuntimeError(
+                f"'{key}' is not a {PARTIAL_CATEGORY} entry "
+                f"(available: {available}). "
+                "Reload node definitions (R) after the library changed."
+            )
+        positive = (entry.get("positive") or "").strip()
+        if positive:
+            positives.append(positive)
+        for part in re.split(r"[,\n]", entry.get("negative") or ""):
+            item = part.strip(" .;")
+            if item and item.casefold() not in seen_negatives:
+                seen_negatives.add(item.casefold())
+                negatives.append(item)
+    return "\n\n".join(positives), ", ".join(negatives)
 
 
 def _split_group(content):
@@ -186,7 +238,8 @@ class PromptLibraryPick(io.ComfyNode):
     @classmethod
     def execute(cls, prompt, expand_random, seed):
         for entry in load_library()["entries"]:
-            if entry_key(entry) == prompt:
+            if (entry_key(entry) == prompt
+                    and entry.get("category") != PARTIAL_CATEGORY):
                 break
         else:
             keys = ", ".join(library_keys()) or "none"
@@ -202,12 +255,56 @@ class PromptLibraryPick(io.ComfyNode):
         return io.NodeOutput(positive, negative)
 
 
+class PromptLibraryPartialPick(io.ComfyNode):
+    """Combine up to eight PartialPrompt entries into one prompt pair."""
+
+    @classmethod
+    def define_schema(cls):
+        keys = partial_keys()
+        options = [PARTIAL_NONE] + keys
+        tooltip = ("Pick a PartialPrompt entry; '(none)' skips this slot. "
+                   "Selected slots are joined in order, separated by a blank line.")
+        return io.Schema(
+            node_id="PromptLibraryPartialPick",
+            display_name="Prompt Library Partials",
+            category="prompt_library",
+            inputs=[
+                *[io.Combo.Input(slot, options=options, default=PARTIAL_NONE,
+                                 tooltip=tooltip)
+                  for slot in PARTIAL_SLOTS],
+                io.Boolean.Input("expand_random", default=True,
+                                 tooltip="Resolve {a|b|c} groups here. Turn off to pass them through untouched (the SD.cpp sampler then draws them itself)."),
+                io.Int.Input("seed", default=0, min=0, max=0xffffffffffffffff,
+                             control_after_generate=True,
+                             tooltip="Draw of the {a|b|c} groups when expand_random is on. Use 'randomize' after generate for a new pick every run."),
+            ],
+            outputs=[
+                io.String.Output("positive"),
+                io.String.Output("negative"),
+            ],
+        )
+
+    @classmethod
+    def execute(cls, partial_1, partial_2, partial_3, partial_4,
+                partial_5, partial_6, partial_7, partial_8,
+                expand_random, seed):
+        positive, negative = combine_partials(
+            [partial_1, partial_2, partial_3, partial_4,
+             partial_5, partial_6, partial_7, partial_8])
+        if expand_random:
+            if positive:
+                positive = expand_prompt_groups(positive, seed)
+            if negative:
+                negative = expand_prompt_groups(negative, seed)
+        return io.NodeOutput(positive, negative)
+
+
 class PromptLibrarySave(io.ComfyNode):
     """Write one library entry, editing an existing one in place; output node."""
 
     @classmethod
     def define_schema(cls):
-        options = ["(new entry)"] + library_keys()
+        options = ["(new entry)"] + library_keys(include_partials=True)
         return io.Schema(
             node_id="PromptLibrarySave",
             display_name="Save to Prompt Library",

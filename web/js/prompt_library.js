@@ -15,6 +15,8 @@ import { app } from "../../../scripts/app.js";
 // here, so a changed library shows up in both dropdowns without an R reload.
 
 const NEW = "(new entry)";
+const PARTIAL_CATEGORY = "PartialPrompt";
+const PARTIAL_NONE = "(none)";
 
 async function entries(api) {
     const res = await api.fetchApi("/prompt_library/entries");
@@ -52,12 +54,33 @@ function refreshOptions(node, api) {
     });
 }
 
-// The pick node's own dropdown, in the order the server sends.
+// The partials node's eight dropdowns: only PartialPrompt entries, in the
+// order the server sends, with "(none)" to skip a slot.
+function refreshPartialOptions(node, api) {
+    entries(api).then((list) => {
+        const values = [PARTIAL_NONE, ...list
+            .filter((entry) => entry.category === PARTIAL_CATEGORY)
+            .map(keyOf)];
+        for (const widget of node.widgets ?? []) {
+            if (!widget.name?.startsWith("partial_") || !widget.options) continue;
+            widget.options.values = values;
+            if (!values.includes(widget.value)) {
+                widget.value = PARTIAL_NONE;
+            }
+        }
+        node.graph?.canvas?.setDirty(true);
+    });
+}
+
+// The pick node's own dropdown, without PartialPrompt entries, in the order
+// the server sends.
 function refreshPickOptions(node, api) {
     entries(api).then((list) => {
         const combo = node.widgets?.find((w) => w.name === "prompt");
         if (!combo?.options) return;
-        const values = list.map(keyOf);
+        const values = list
+            .filter((entry) => entry.category !== PARTIAL_CATEGORY)
+            .map(keyOf);
         if (values.length === 0) return;
         combo.options.values = values;
         if (!values.includes(combo.value)) {
@@ -72,7 +95,8 @@ app.registerExtension({
     async beforeRegisterNodeDef(nodeType, nodeData, app) {
         const isSave = nodeData?.name === "PromptLibrarySave";
         const isPick = nodeData?.name === "PromptLibraryPick";
-        if (!isSave && !isPick) return;
+        const isPartial = nodeData?.name === "PromptLibraryPartialPick";
+        if (!isSave && !isPick && !isPartial) return;
 
         // The app's own api instance is the one the frontend dispatches on.
         const api = app.api;
@@ -82,6 +106,8 @@ app.registerExtension({
             const result = onNodeCreated?.apply(this, arguments);
             if (isPick) {
                 refreshPickOptions(this, api);
+            } else if (isPartial) {
+                refreshPartialOptions(this, api);
             }
             const previous = this.onWidgetChanged;
             this.onWidgetChanged = function (widgetName, value, oldValue, widget) {
@@ -105,8 +131,15 @@ app.registerExtension({
             if (!node) return;
             if (node.type === "PromptLibrarySave") {
                 refreshOptions(node, api);
+                for (const other of app.graph?.nodes ?? []) {
+                    if (other.type === "PromptLibraryPartialPick") {
+                        refreshPartialOptions(other, api);
+                    }
+                }
             } else if (node.type === "PromptLibraryPick") {
                 refreshPickOptions(node, api);
+            } else if (node.type === "PromptLibraryPartialPick") {
+                refreshPartialOptions(node, api);
             }
         });
     },
