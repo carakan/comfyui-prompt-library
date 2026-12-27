@@ -62,7 +62,7 @@ ALL_KEYS = [
     "PartialPrompt / Subject - portrait",
 ]
 PICK_KEYS = ALL_KEYS[:2]
-PARTIAL_KEYS = ALL_KEYS[2:]
+PARTIAL_NAMES = ["Background", "Face - warm", "Subject - portrait"]
 
 
 class LibraryTestCase(unittest.TestCase):
@@ -84,8 +84,8 @@ class LibraryTestCase(unittest.TestCase):
 
 
 class PartialPromptTest(LibraryTestCase):
-    def test_partial_keys_are_only_the_partial_category(self):
-        self.assertEqual(nodes.partial_keys(), PARTIAL_KEYS)
+    def test_partial_names_are_only_the_partial_category(self):
+        self.assertEqual(nodes.partial_names(), PARTIAL_NAMES)
 
     def test_schema_has_eight_partial_slots(self):
         schema = nodes.PromptLibraryPartialPick.define_schema()
@@ -93,15 +93,18 @@ class PartialPromptTest(LibraryTestCase):
             [item.id for item in schema.inputs],
             [f"partial_{index}" for index in range(1, 9)]
             + ["expand_random", "seed"])
-        expected = [nodes.PARTIAL_NONE] + PARTIAL_KEYS
+        expected = [nodes.PARTIAL_NONE] + PARTIAL_NAMES
         for item in schema.inputs[:8]:
             self.assertEqual(item.options, expected)
+            self.assertFalse(
+                any(option.startswith(f"{nodes.PARTIAL_CATEGORY} / ")
+                    for option in item.options))
             self.assertEqual(item.default, nodes.PARTIAL_NONE)
         self.assertEqual(
             [item.id for item in schema.outputs], ["positive", "negative"])
 
     def test_combines_positives_in_slot_order_and_merges_negatives(self):
-        subject, face, background = PARTIAL_KEYS[2], PARTIAL_KEYS[1], PARTIAL_KEYS[0]
+        subject, face, background = PARTIAL_NAMES[2], PARTIAL_NAMES[1], PARTIAL_NAMES[0]
         positive, negative = nodes.combine_partials([
             nodes.PARTIAL_NONE, subject, face, nodes.PARTIAL_NONE,
             subject, background, "", None,
@@ -114,13 +117,13 @@ class PartialPromptTest(LibraryTestCase):
         self.assertEqual(negative, "bad hands, blurry, closed eyes, clutter")
 
     def test_execute_passes_selected_entries_without_expanding(self):
-        subject, face, background = PARTIAL_KEYS[2], PARTIAL_KEYS[1], PARTIAL_KEYS[0]
+        subject, face, background = PARTIAL_NAMES[2], PARTIAL_NAMES[1], PARTIAL_NAMES[0]
         positive, negative = self.run_partial(subject, face, background)
         self.assertIn("{red|blue}", positive)
         self.assertEqual(negative, "bad hands, blurry, closed eyes, clutter")
 
     def test_execute_expands_groups_with_a_seeded_expander(self):
-        subject = PARTIAL_KEYS[2]
+        subject = PARTIAL_NAMES[2]
         first = self.run_partial(subject, expand=True, seed=4)
         second = self.run_partial(subject, expand=True, seed=4)
         self.assertEqual(first, second)
@@ -133,7 +136,9 @@ class PartialPromptTest(LibraryTestCase):
 
     def test_missing_partial_raises(self):
         with self.assertRaisesRegex(RuntimeError, "PartialPrompt"):
-            nodes.combine_partials(["PartialPrompt / Gone"])
+            nodes.combine_partials(["Gone"])
+        with self.assertRaisesRegex(RuntimeError, "PartialPrompt"):
+            nodes.combine_partials(["PartialPrompt / Background"])
 
 
 class PromptLibraryFilterTest(LibraryTestCase):

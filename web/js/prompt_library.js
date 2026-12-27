@@ -60,7 +60,7 @@ function refreshPartialOptions(node, api) {
     entries(api).then((list) => {
         const values = [PARTIAL_NONE, ...list
             .filter((entry) => entry.category === PARTIAL_CATEGORY)
-            .map(keyOf)];
+            .map((entry) => entry.name)];
         for (const widget of node.widgets ?? []) {
             if (!widget.name?.startsWith("partial_") || !widget.options) continue;
             widget.options.values = values;

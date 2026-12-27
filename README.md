@@ -9,8 +9,9 @@ A small prompt repository with four nodes under **prompt_library**:
   **Prompt Library Partials** for those.
 - **Prompt Library Partials** (`PromptLibraryPartialPick`) — eight dropdowns
   (`partial_1` … `partial_8`) that load only entries with
-  `"category": "PartialPrompt"`. Each dropdown offers `PartialPrompt / name`
-  plus `(none)` to skip a slot. Selected positives are joined in slot order
+  `"category": "PartialPrompt"`. Each dropdown shows the entry `name` alone
+  (no `PartialPrompt /` prefix) plus `(none)` to skip a slot. Selected
+  positives are joined in slot order
   with a blank line between them; negatives are merged into one
   comma-separated list with case-insensitive duplicates removed. It has the
   same `expand_random` and `seed` widgets as the pick node.
@@ -44,18 +45,20 @@ both without an R reload.
 
 Split a prompt into reusable pieces and store each piece as its own
 `PartialPrompt` entry (the Save node accepts `PartialPrompt` as the
-category; the category name is exact). For example:
+category; the category name is exact). For example, save entries with these
+names under `PartialPrompt`:
 
 ```
-PartialPrompt / Subject - portrait
-PartialPrompt / Face - warm smile
-PartialPrompt / Background - smoke studio
-PartialPrompt / Face and body identity
+Subject - portrait
+Face - warm smile
+Background - smoke studio
+Face and body identity
 ```
 
-Then pick them in the eight slots of **Prompt Library Partials**. Slots are
-concatenated in slot order, so put Subject first, then Face, Background and
-the identity block. The node does not reorder sections and does not strip
+Then pick them in the eight slots of **Prompt Library Partials**; the
+dropdowns list only those names, without a `PartialPrompt /` prefix. Slots
+are concatenated in slot order, so put Subject first, then Face, Background
+and the identity block. The node does not reorder sections and does not strip
 section labels; keep the `Subject:`, `Face:`, `Background:` and
 `Face and body identity:` prefixes in each partial's `positive`. The main
 **Prompt Library** dropdown is filtered to non-`PartialPrompt` entries; the

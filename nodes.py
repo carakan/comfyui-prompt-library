@@ -89,8 +89,8 @@ def partial_entries():
             if entry.get("category") == PARTIAL_CATEGORY]
 
 
-def partial_keys():
-    return [entry_key(entry) for entry in partial_entries()]
+def partial_names():
+    return [entry["name"] for entry in partial_entries()]
 
 
 def combine_partials(selected):
@@ -100,18 +100,18 @@ def combine_partials(selected):
     matching the section layout of the library prompts. Negatives are merged
     into one comma-separated list with case-insensitive duplicates removed.
     """
-    by_key = {entry_key(entry): entry for entry in partial_entries()}
+    by_name = {entry["name"]: entry for entry in partial_entries()}
     positives, negatives = [], []
-    seen_keys, seen_negatives = set(), set()
-    for key in selected:
-        if not key or key == PARTIAL_NONE or key in seen_keys:
+    seen_names, seen_negatives = set(), set()
+    for name in selected:
+        if not name or name == PARTIAL_NONE or name in seen_names:
             continue
-        seen_keys.add(key)
-        entry = by_key.get(key)
+        seen_names.add(name)
+        entry = by_name.get(name)
         if entry is None:
-            available = ", ".join(by_key) or "none"
+            available = ", ".join(by_name) or "none"
             raise RuntimeError(
-                f"'{key}' is not a {PARTIAL_CATEGORY} entry "
+                f"'{name}' is not a {PARTIAL_CATEGORY} entry "
                 f"(available: {available}). "
                 "Reload node definitions (R) after the library changed."
             )
@@ -260,9 +260,9 @@ class PromptLibraryPartialPick(io.ComfyNode):
 
     @classmethod
     def define_schema(cls):
-        keys = partial_keys()
-        options = [PARTIAL_NONE] + keys
-        tooltip = ("Pick a PartialPrompt entry; '(none)' skips this slot. "
+        names = partial_names()
+        options = [PARTIAL_NONE] + names
+        tooltip = ("Pick a PartialPrompt entry by name; '(none)' skips this slot. "
                    "Selected slots are joined in order, separated by a blank line.")
         return io.Schema(
             node_id="PromptLibraryPartialPick",
