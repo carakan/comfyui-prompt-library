@@ -141,6 +141,50 @@ class PartialPromptTest(LibraryTestCase):
             nodes.combine_partials(["PartialPrompt / Background"])
 
 
+class PngInfoStorageTest(LibraryTestCase):
+    """The resolved pair must reach extra_pnginfo so SaveImage stamps it."""
+
+    def record_with(self, node, info):
+        node.hidden = types.SimpleNamespace(extra_pnginfo=info)
+        self.addCleanup(setattr, node, "hidden", None)
+
+    def test_partial_pick_records_the_resolved_pair(self):
+        info = {}
+        self.record_with(nodes.PromptLibraryPartialPick, info)
+        subject, face = PARTIAL_NAMES[2], PARTIAL_NAMES[1]
+        positive, negative = self.run_partial(subject, face)
+        self.assertEqual(info["prompt_library"],
+                         {"positive": positive, "negative": negative})
+        self.assertIn("{red|blue}", info["prompt_library"]["positive"])
+        self.assertEqual(info["prompt_library"]["negative"],
+                         "bad hands, blurry, closed eyes")
+
+    def test_partial_pick_records_the_expanded_pair(self):
+        info = {}
+        self.record_with(nodes.PromptLibraryPartialPick, info)
+        self.run_partial(PARTIAL_NAMES[2], expand=True, seed=4)
+        stored = info["prompt_library"]["positive"]
+        self.assertNotIn("{", stored)
+        self.assertRegex(stored, r"^Subject: portrait of a (red|blue) woman$")
+
+    def test_pick_records_the_entry_pair(self):
+        info = {}
+        self.record_with(nodes.PromptLibraryPick, info)
+        nodes.PromptLibraryPick.execute("Morenada / Nude bowler hat", False, 0)
+        self.assertEqual(info["prompt_library"],
+                         {"positive": "Subject: full prompt", "negative": "dress"})
+
+    def test_execute_without_pnginfo_does_not_raise(self):
+        # cls.hidden stays None when no client supplied extra_pnginfo.
+        self.run_partial(PARTIAL_NAMES[0])
+        nodes.PromptLibraryPick.execute("Morenada / Nude bowler hat", False, 0)
+
+    def test_prompt_nodes_request_extra_pnginfo(self):
+        for node in (nodes.PromptLibraryPick, nodes.PromptLibraryPartialPick):
+            schema = node.define_schema()
+            self.assertEqual([h.name for h in schema.hidden], ["extra_pnginfo"])
+
+
 class PromptLibraryFilterTest(LibraryTestCase):
     def test_library_keys_hide_partials_by_default(self):
         self.assertEqual(nodes.library_keys(), PICK_KEYS)

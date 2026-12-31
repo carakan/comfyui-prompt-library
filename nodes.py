@@ -233,6 +233,7 @@ class PromptLibraryPick(io.ComfyNode):
                 io.String.Output("positive"),
                 io.String.Output("negative"),
             ],
+            hidden=[io.Hidden.extra_pnginfo],
         )
 
     @classmethod
@@ -252,6 +253,10 @@ class PromptLibraryPick(io.ComfyNode):
         if expand_random:
             positive = expand_prompt_groups(positive, seed)
             negative = expand_prompt_groups(negative, seed)
+        # SaveImage copies extra_pnginfo verbatim into the PNG; record the pair.
+        extra = getattr(cls.hidden, "extra_pnginfo", None)
+        if isinstance(extra, dict):
+            extra["prompt_library"] = {"positive": positive, "negative": negative}
         return io.NodeOutput(positive, negative)
 
 
@@ -282,6 +287,7 @@ class PromptLibraryPartialPick(io.ComfyNode):
                 io.String.Output("positive"),
                 io.String.Output("negative"),
             ],
+            hidden=[io.Hidden.extra_pnginfo],
         )
 
     @classmethod
@@ -296,6 +302,10 @@ class PromptLibraryPartialPick(io.ComfyNode):
                 positive = expand_prompt_groups(positive, seed)
             if negative:
                 negative = expand_prompt_groups(negative, seed)
+        # SaveImage copies extra_pnginfo verbatim into the PNG; record the pair.
+        extra = getattr(cls.hidden, "extra_pnginfo", None)
+        if isinstance(extra, dict):
+            extra["prompt_library"] = {"positive": positive, "negative": negative}
         return io.NodeOutput(positive, negative)
 
 
